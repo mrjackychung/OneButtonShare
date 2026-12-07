@@ -23,6 +23,7 @@ import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.widget.*
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -87,6 +88,22 @@ class MainActivity : Activity() {
     private var recvCount = 0
     private var recvTotal = 0L
     private lateinit var exitBtn: Button
+    private var recvLastT = 0L
+    private val stallH = Handler(Looper.getMainLooper())
+    private val stallR = object : Runnable {
+        override fun run() {
+            if (receiveMode && recvCount > 0 && recvFiles + recvFailed < recvCount &&
+                System.currentTimeMillis() - recvLastT > 20000
+            ) {
+                status.setTextColor(Color.parseColor("#d93025"))
+                status.text = t(
+                    "⏳ 超过 20 秒没有新数据。iPhone 可能还在处理大文件，或网络较慢。\n请保持 iPhone 页面打开，它会自动重试。",
+                    "⏳ No new data for 20 s. The iPhone may still be preparing a large file, or the network is slow.\nKeep the iPhone page open — it retries automatically."
+                )
+            }
+            stallH.postDelayed(this, 5000)
+        }
+    }
     private var watcher: JoinWatcher? = null
 
     /** 系统语言为中文显示中文，其余显示英文。 */
@@ -97,6 +114,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildUi()
         HotspotHolder.count++
         HotspotHolder.onEvent = { ev -> handleHotspotEvent(ev) }
@@ -137,6 +155,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stallH.removeCallbacks(stallR)
         server?.stop()
         watcher?.stop()
         HotspotHolder.count--
@@ -569,6 +588,8 @@ class MainActivity : Activity() {
         items.clear()
         recvDone = 0L; recvCur.clear(); recvFiles = 0; recvFailed = 0; recvCount = 0; recvTotal = 0L
         startServer()
+        recvLastT = System.currentTimeMillis()
+        stallH.removeCallbacks(stallR); stallH.postDelayed(stallR, 5000)
         info.text = t("接收模式：iPhone → 安卓", "Receive mode: iPhone → Android")
         mode = 1
         updateMode()
@@ -576,6 +597,7 @@ class MainActivity : Activity() {
 
     private fun exitReceiveMode() {
         receiveMode = false
+        stallH.removeCallbacks(stallR)
         server?.stop(); server = null
         stopHotspot()
         progressBar.visibility = View.GONE
@@ -626,6 +648,7 @@ class MainActivity : Activity() {
     }
 
     private fun onReceiveEvent(e: ReceiveEvent) = runOnUiThread {
+        recvLastT = System.currentTimeMillis()
         when (e.type) {
             "start" -> {
                 if (e.index == 0) {

@@ -436,7 +436,7 @@ class ShareServer(
         val st = uploads.remove(id) ?: return
         try { st.handle.out.close() } catch (_: Exception) {}
         try { st.handle.abort() } catch (_: Exception) {}
-        if (emitFail) r?.onEvent(ReceiveEvent("fail", st.bi, st.bc, st.name, st.written, st.size, st.bt))
+        if (emitFail) r?.onEvent?.invoke(ReceiveEvent("fail", st.bi, st.bc, st.name, st.written, st.size, st.bt))
     }
 
     override fun stop() {
